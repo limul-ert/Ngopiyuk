@@ -1,13 +1,24 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart'; // Ubah dari material_ui ke material.dart
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart'; // <-- IMPORT GOOGLE FONTS
+import 'package:google_fonts/google_fonts.dart';
+import 'package:firebase_core/firebase_core.dart'; // IMPORT FIREBASE
+import 'config/firebase_options.dart'; // IMPORT KONFIGURASI FIREBASE
 
 // Pastikan path import di bawah ini sesuai dengan struktur folder Anda
 import 'providers/cart_provider.dart';
 import 'providers/chat_provider.dart';
 import 'pages/login_page.dart';
 
-void main() {
+// Ubah main menjadi async
+void main() async {
+  // Wajib dipanggil sebelum inisialisasi Firebase
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Inisialisasi Firebase
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
   // Menjalankan aplikasi
   runApp(const NgopiYukApp());
 }
@@ -38,7 +49,7 @@ class NgopiYukApp extends StatelessWidget {
             brightness: Brightness.dark,
           ),
           useMaterial3: true,
-          
+
           // ===== IMPLEMENTASI PACKAGE GEMS: GOOGLE FONTS =====
           // Menggunakan font Poppins untuk seluruh teks di aplikasi
           fontFamily: GoogleFonts.poppins().fontFamily,

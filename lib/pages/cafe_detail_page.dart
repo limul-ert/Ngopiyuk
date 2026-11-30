@@ -1,7 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // IMPORT UNTUK CLIPBOARD
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:share_plus/share_plus.dart';
 import '../models/cafe.dart';
 import '../providers/cart_provider.dart';
 import '../widgets/cafe_image.dart';
@@ -96,6 +96,74 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
     );
   }
 
+  // ============================================
+  // FITUR SHARE (BOTTOM SHEET)
+  // ============================================
+  void _showShareOptions() {
+    final text = 'Yuk ngopi di ${widget.cafe.name}! ☕\n\nLokasi: ${widget.cafe.address}\n\nTemukan cafe terbaik di Madiun lewat aplikasi NgopiYuk!';
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Wrap(
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16.0),
+                child: Text(
+                  'Bagikan Cafe Ini',
+                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.chat, color: Color(0xFF25D366)), // Warna WhatsApp
+                title: const Text('WhatsApp', style: TextStyle(color: Colors.white)),
+                onTap: () async {
+                  Navigator.pop(context);
+                  final url = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
+                  if (await canLaunchUrl(url)) {
+                    await launchUrl(url, mode: LaunchMode.externalApplication);
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.send, color: Color(0xFF0088cc)), // Warna Telegram
+                title: const Text('Telegram', style: TextStyle(color: Colors.white)),
+                onTap: () async {
+                  Navigator.pop(context);
+                  final url = Uri.parse('https://t.me/share/url?url=${Uri.encodeComponent(text)}');
+                  if (await canLaunchUrl(url)) {
+                    await launchUrl(url, mode: LaunchMode.externalApplication);
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.copy, color: Colors.orange),
+                title: const Text('Salin Teks', style: TextStyle(color: Colors.white)),
+                onTap: () async {
+                  Navigator.pop(context);
+                  await Clipboard.setData(ClipboardData(text: text));
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Teks berhasil disalin ke clipboard!'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _openMaps() async {
     final cafe = widget.cafe;
     final query = '${cafe.name}, ${cafe.address}';
@@ -155,8 +223,8 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
     final cafe = widget.cafe;
     final categories = _availableCategories;
 
-    final String activeCategory = categories.isNotEmpty 
-        ? categories[_selectedTabIndex] 
+    final String activeCategory = categories.isNotEmpty
+        ? categories[_selectedTabIndex]
         : 'Minuman';
 
     return Scaffold(
@@ -180,32 +248,23 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
               onPressed: () => Navigator.pop(context),
             ),
             actions: [
-              Builder(
-                builder: (BuildContext context) {
-                  final RenderBox? box = context.findRenderObject() as RenderBox?;
-                  return IconButton(
-                    icon: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.5),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.share,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                    ),
-                    onPressed: () {
-                      Share.share(
-                        'Yuk ngopi di ${cafe.name}! ☕\n\nLokasi: ${cafe.address}\n\nTemukan cafe terbaik di Madiun lewat aplikasi NgopiYuk!',
-                        subject: 'NgopiYuk - ${cafe.name}',
-                        sharePositionOrigin: box!.localToGlobal(Offset.zero) & box.size,
-                      );
-                    },
-                  );
-                },
+              // ===== ICON SHARE (DIUPDATE) =====
+              IconButton(
+                icon: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.5),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.share,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                onPressed: _showShareOptions, // Panggil fungsi Bottom Sheet
               ),
+              // ===== ICON CART =====
               Consumer<CartProvider>(
                 builder: (context, cart, _) {
                   return Stack(
@@ -254,6 +313,7 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                   );
                 },
               ),
+              // ===== ICON FAVORIT =====
               IconButton(
                 icon: Container(
                   padding: const EdgeInsets.all(6),
@@ -444,7 +504,7 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                 return SliverToBoxAdapter(
                   child: Center(
                     child: Padding(
-                      padding: EdgeInsets.all(20.0),
+                      padding: const EdgeInsets.all(20.0),
                       child: Text('Gagal memuat menu: ${snapshot.error}', style: const TextStyle(color: Colors.white)),
                     ),
                   ),
@@ -467,16 +527,16 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) {
+                        (context, index) {
                       final menu = menus[index];
                       final int dynamicPrice = (18000 + ((menu['title']?.length ?? 5) * 1200) % 25000).toInt();
-                  
+
                       final menuItem = MenuItem(
                         name: menu['title'] ?? 'Menu Pilihan',
-                        price: dynamicPrice, 
+                        price: dynamicPrice,
                         imageUrl: menu['image'] ?? '',
                         category: activeCategory,
-                      );  
+                      );
                       return _menuCard(menuItem);
                     },
                     childCount: menus.length,
