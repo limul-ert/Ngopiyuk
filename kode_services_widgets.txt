@@ -1,0 +1,2271 @@
+﻿
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\services\auth_service.dart =====
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class AuthService {
+  AuthService({
+    FirebaseAuth? auth,
+    FirebaseFirestore? firestore,
+  })  : _auth = auth ?? FirebaseAuth.instance,
+        _firestore = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseAuth _auth;
+  final FirebaseFirestore _firestore;
+
+  // DAFTAR AKUN BARU DENGAN EMAIL DAN PASSWORD
+  Future<UserCredential> register({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final credential = await _auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+
+    final user = credential.user;
+
+    if (user == null) {
+      throw Exception('Akun gagal dibuat. Silakan coba kembali.');
+    }
+
+    await _firestore.collection('users').doc(user.uid).set({
+      'uid': user.uid,
+      'name': name.trim(),
+      'email': user.email,
+      'username': '',
+      'phone': '',
+      'avatarUrl': '',
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+
+    return credential;
+  }
+
+  // LOGIN DENGAN EMAIL DAN PASSWORD
+  Future<UserCredential> login({
+    required String email,
+    required String password,
+  }) {
+    return _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+  }
+
+  // LOGIN DENGAN GOOGLE (MENDUKUNG ANDROID & WEB)
+  Future<UserCredential> signInWithGoogle() async {
+    final GoogleAuthProvider googleProvider = GoogleAuthProvider();
+    googleProvider.addScope('email');
+
+    // Web memakai signInWithPopup, Android/iOS memakai signInWithProvider
+    final credential = kIsWeb
+        ? await _auth.signInWithPopup(googleProvider)
+        : await _auth.signInWithProvider(googleProvider);
+
+    final user = credential.user;
+
+    if (user == null) {
+      throw Exception('Login Google gagal. Silakan coba kembali.');
+    }
+
+    final userRef = _firestore.collection('users').doc(user.uid);
+    final userDoc = await userRef.get();
+
+    if (!userDoc.exists) {
+      await userRef.set({
+        'uid': user.uid,
+        'name': user.displayName ?? '',
+        'email': user.email ?? '',
+        'username': '',
+        'phone': '',
+        'avatarUrl': user.photoURL ?? '',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    return credential;
+  }
+
+  // LOGOUT
+  Future<void> logout() async {
+    await _auth.signOut();
+  }
+
+  User? get currentUser => _auth.currentUser;
+  Stream<User?> get authStateChanges => _auth.authStateChanges();
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\services\cafe_repository.dart =====
+
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../models/cafe.dart';
+
+class CafeRepository {
+  CafeRepository({FirebaseFirestore? firestore})
+      : _firestore = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseFirestore _firestore;
+
+  // ============================================
+  // COLLECTION
+  // ============================================
+
+  CollectionReference<Map<String, dynamic>> get _cafesCollection =>
+      _firestore.collection('cafes');
+
+  CollectionReference<Map<String, dynamic>> get _promosCollection =>
+      _firestore.collection('promos');
+
+  // ============================================
+  // AMBIL SEMUA DATA KAFE
+  // ============================================
+
+  Future<List<Cafe>> getCafes() async {
+    final snapshot = await _cafesCollection.get();
+
+    return snapshot.docs.map((doc) {
+      return Cafe.fromMap(
+        doc.data(),
+        id: doc.id,
+      );
+    }).toList();
+  }
+
+  // ============================================
+  // STREAM DATA KAFE
+  // ============================================
+
+  Stream<List<Cafe>> watchCafes() {
+    return _cafesCollection.snapshots().map((snapshot) {
+      return snapshot.docs.map((doc) {
+        return Cafe.fromMap(
+          doc.data(),
+          id: doc.id,
+        );
+      }).toList();
+    });
+  }
+
+  // ============================================
+  // AMBIL KAFE BERDASARKAN ID
+  // ============================================
+
+  Future<Cafe?> getCafeById(String id) async {
+    final doc = await _cafesCollection.doc(id).get();
+
+    if (!doc.exists || doc.data() == null) {
+      return null;
+    }
+
+    return Cafe.fromMap(
+      doc.data()!,
+      id: doc.id,
+    );
+  }
+
+  // ============================================
+  // AMBIL SEMUA PROMO
+  // ============================================
+
+  Future<List<Promo>> getPromos() async {
+    final snapshot = await _promosCollection.get();
+
+    return snapshot.docs.map((doc) {
+      return Promo.fromMap(doc.data());
+    }).toList();
+  }
+
+  // ============================================
+  // STREAM DATA PROMO
+  // ============================================
+
+  Stream<List<Promo>> watchPromos() {
+    return _promosCollection.snapshots().map((snapshot) {
+      return snapshot.docs.map((doc) {
+        return Promo.fromMap(doc.data());
+      }).toList();
+    });
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\services\order_repository.dart =====
+
+
+import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
+import '../models/order.dart';
+
+class OrderRepository {
+  OrderRepository({FirebaseFirestore? firestore})
+      : _firestore = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseFirestore _firestore;
+
+  final String _collectionName = 'orders';
+
+  // ==========================================
+  // SIMPAN PESANAN KE FIRESTORE
+  // ==========================================
+  Future<Order> saveOrder({
+    required Order order,
+    required String userId,
+  }) async {
+    if (userId.isEmpty) {
+      throw Exception('User ID tidak boleh kosong.');
+    }
+
+    // Gunakan ID dokumen otomatis agar tidak mudah bentrok.
+    final docRef = _firestore.collection(_collectionName).doc();
+
+    // Buat objek pesanan dengan ID Firestore.
+    final savedOrder = Order(
+      id: docRef.id,
+      items: order.items,
+      subtotal: order.subtotal,
+      serviceFee: order.serviceFee,
+      total: order.total,
+      namaPenerima: order.namaPenerima,
+      nomorHp: order.nomorHp,
+      cafeName: order.cafeName,
+      metodeBayar: order.metodeBayar,
+      catatan: order.catatan,
+      tanggal: order.tanggal,
+      status: order.status,
+      pickupTime: order.pickupTime,
+    );
+
+    final data = savedOrder.toJson();
+
+    // Tambahkan identitas pemilik pesanan.
+    data['userId'] = userId;
+
+    // Gunakan Timestamp Firestore untuk tanggal.
+    data['tanggal'] = Timestamp.fromDate(savedOrder.tanggal);
+
+    data['pickupTime'] = savedOrder.pickupTime != null
+        ? Timestamp.fromDate(savedOrder.pickupTime!)
+        : null;
+
+    data['createdAt'] = FieldValue.serverTimestamp();
+
+    // Simpan dokumen.
+    await docRef.set(data);
+
+    return savedOrder;
+  }
+
+  // ==========================================
+  // AMBIL RIWAYAT PESANAN PENGGUNA
+  // ==========================================
+  Future<List<Order>> getOrders(String userId) async {
+    if (userId.isEmpty) {
+      throw Exception('User ID tidak boleh kosong.');
+    }
+
+    final snapshot = await _firestore
+        .collection(_collectionName)
+        .where('userId', isEqualTo: userId)
+        .get();
+
+    final orders = snapshot.docs.map((doc) {
+      return _orderFromFirestore(doc.data(), doc.id);
+    }).toList();
+
+    // Urutkan dari pesanan terbaru.
+    orders.sort(
+      (a, b) => b.tanggal.compareTo(a.tanggal),
+    );
+
+    return orders;
+  }
+
+  // ==========================================
+  // PANTAU RIWAYAT PESANAN SECARA REAL-TIME
+  // ==========================================
+  Stream<List<Order>> watchOrders(String userId) {
+    if (userId.isEmpty) {
+      throw Exception('User ID tidak boleh kosong.');
+    }
+
+    return _firestore
+        .collection(_collectionName)
+        .where('userId', isEqualTo: userId)
+        .snapshots()
+        .map((snapshot) {
+      final orders = snapshot.docs.map((doc) {
+        return _orderFromFirestore(doc.data(), doc.id);
+      }).toList();
+
+      orders.sort(
+        (a, b) => b.tanggal.compareTo(a.tanggal),
+      );
+
+      return orders;
+    });
+  }
+
+  // ==========================================
+  // KONVERSI DATA FIRESTORE MENJADI ORDER
+  // ==========================================
+  Order _orderFromFirestore(
+    Map<String, dynamic> data,
+    String documentId,
+  ) {
+    final convertedData = Map<String, dynamic>.from(data);
+
+    convertedData['id'] = documentId;
+
+    final tanggal = convertedData['tanggal'];
+
+    if (tanggal is Timestamp) {
+      convertedData['tanggal'] =
+          tanggal.toDate().toIso8601String();
+    }
+
+    final pickupTime = convertedData['pickupTime'];
+
+    if (pickupTime is Timestamp) {
+      convertedData['pickupTime'] =
+          pickupTime.toDate().toIso8601String();
+    }
+
+    return Order.fromJson(convertedData);
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\services\osm_service.dart =====
+
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
+
+class OsmService {
+  static const String _baseUrl = 'https://overpass-api.de/api/interpreter';
+
+  // Fungsi untuk mengambil data kafe berdasarkan nama kota
+  static Future<List<dynamic>> fetchCafes(String cityName) async {
+    final query =
+        '''
+      [out:json];
+      area[name="$cityName"]->.searchArea;
+      node["amenity"="cafe"](area.searchArea);
+      out body;
+    ''';
+
+    try {
+      final response = await http.post(Uri.parse(_baseUrl), body: query);
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        // Mengembalikan daftar elemen kafe yang ditemukan
+        return data['elements'] ?? [];
+      } else {
+        throw Exception('Gagal memuat data kafe: ${response.statusCode}');
+      }
+    } catch (e) {
+      debugPrint('Error fetching cafes: $e');
+      return [];
+    }
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\services\seed_service.dart =====
+
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../data/dummy_cafes.dart';
+
+class SeedService {
+  SeedService({FirebaseFirestore? firestore})
+      : _firestore = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseFirestore _firestore;
+
+  Future<void> seedFirestore() async {
+    final batch = _firestore.batch();
+
+    // Memasukkan data kafe.
+    for (final cafe in dummyCafes) {
+      final docRef = cafe.id != null && cafe.id!.isNotEmpty
+          ? _firestore.collection('cafes').doc(cafe.id)
+          : _firestore.collection('cafes').doc();
+
+      batch.set(docRef, cafe.toMap());
+    }
+
+    // Memasukkan data promo.
+    for (var i = 0; i < dummyPromos.length; i++) {
+      final promo = dummyPromos[i];
+      final docRef = _firestore.collection('promos').doc('promo_$i');
+
+      batch.set(docRef, promo.toMap());
+    }
+
+    await batch.commit();
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\services\spoonacular_service.dart =====
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+
+import '../config/api_config.dart';
+
+class SpoonacularService {
+  static final Dio _dio = Dio(
+    BaseOptions(
+      baseUrl: ApiConfig.baseUrl,
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 15),
+      queryParameters: {'apiKey': ApiConfig.apiKey},
+    ),
+  );
+
+  // Cache per kategori, supaya API tidak dipanggil ulang setiap layar
+  // di-rebuild (menghemat kuota harian Spoonacular).
+  static final Map<String, Future<List<dynamic>>> _cache = {};
+
+  /// Mengambil daftar menu (field 'title' = nama, 'image' = gambar)
+  /// sesuai kategori di aplikasi.
+  static Future<List<dynamic>> fetchMenuByCategory(String category) {
+    return _cache.putIfAbsent(category, () async {
+      try {
+        return await _fetch(category);
+      } catch (_) {
+        _cache.remove(category); // gagal -> boleh dicoba lagi
+        rethrow;
+      }
+    });
+  }
+
+  static Future<List<dynamic>> _fetch(String category) async {
+    if (ApiConfig.apiKey.isEmpty) {
+      throw 'API key belum diisi. Jalankan dengan --dart-define=SPOONACULAR_KEY=...';
+    }
+
+    // Kata kunci pencarian berdasarkan kategori aplikasi
+    String searchQuery = 'coffee';
+    if (category == 'Makanan') {
+      searchQuery = 'pasta';
+    } else if (category == 'Snack') {
+      searchQuery = 'cookie';
+    }
+
+    try {
+      final res = await _dio.get(
+        '/recipes/complexSearch',
+        queryParameters: {'query': searchQuery, 'number': 10},
+      );
+      return (res.data['results'] as List?) ?? [];
+    } on DioException catch (e) {
+      debugPrint('Spoonacular error: $e');
+      switch (e.response?.statusCode) {
+        case 401:
+          throw 'API key tidak valid.';
+        case 402:
+          throw 'Kuota API harian habis.';
+      }
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout) {
+        throw 'Koneksi timeout, coba lagi.';
+      }
+      throw 'Gagal memuat menu. Cek koneksi internet.';
+    }
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\widgets\animations.dart =====
+
+import 'package:material_ui/material_ui.dart';
+
+// ============================================
+// 1. STAGGERED ENTRANCE
+// Fade + slide up dengan delay berdasarkan index.
+// Bikin efek cascading kayak feed Instagram/Airbnb.
+// ============================================
+class StaggeredEntrance extends StatefulWidget {
+  final Widget child;
+  final int index;
+  final Duration stepDelay;
+  final Duration duration;
+  final double slideFrom;
+
+  const StaggeredEntrance({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.stepDelay = const Duration(milliseconds: 50),
+    this.duration = const Duration(milliseconds: 400),
+    this.slideFrom = 20,
+  });
+
+  @override
+  State<StaggeredEntrance> createState() => _StaggeredEntranceState();
+}
+
+class _StaggeredEntranceState extends State<StaggeredEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
+  late final Animation<Offset> _offset;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: widget.duration);
+
+    final curve = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutQuart,
+    );
+
+    _opacity = Tween<double>(begin: 0, end: 1).animate(curve);
+    _offset = Tween<Offset>(
+      begin: Offset(0, widget.slideFrom / 100),
+      end: Offset.zero,
+    ).animate(curve);
+
+    // Cap index biar delay maksimal 400ms
+    final cappedIndex = widget.index.clamp(0, 8);
+    final delay = widget.stepDelay * cappedIndex;
+
+    Future.delayed(delay, () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: SlideTransition(position: _offset, child: widget.child),
+    );
+  }
+}
+
+// ============================================
+// 2. PRESSABLE CARD
+// Subtle press-scale feedback (3% mengecil).
+// Pakai Listener (raw pointer) biar gak
+// konflik dengan GestureDetector di dalam.
+// ============================================
+class PressableCard extends StatefulWidget {
+  final Widget child;
+  final double pressScale;
+
+  const PressableCard({super.key, required this.child, this.pressScale = 0.97});
+
+  @override
+  State<PressableCard> createState() => _PressableCardState();
+}
+
+class _PressableCardState extends State<PressableCard> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => setState(() => _pressed = true),
+      onPointerUp: (_) => setState(() => _pressed = false),
+      onPointerCancel: (_) => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressScale : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\widgets\cafe_card.dart =====
+
+import 'package:material_ui/material_ui.dart';
+
+import '../models/cafe.dart';
+import 'cafe_image.dart';
+
+// ============================================
+// 1. CARD KAFE UNTUK HORIZONTAL SCROLL
+// ============================================
+class CafeCardHorizontal extends StatelessWidget {
+  final Cafe cafe;
+  final VoidCallback onTap;
+
+  const CafeCardHorizontal({
+    super.key,
+    required this.cafe,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 180,
+        margin: const EdgeInsets.only(right: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1A1A1A),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(14),
+              ),
+              child: Stack(
+                children: [
+                  CafeImage(
+                    source: cafe.imageUrl,
+                    height: 110,
+                    width: double.infinity,
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(10, 20, 10, 8),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.85),
+                          ],
+                        ),
+                      ),
+                      child: Text(
+                        cafe.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.star,
+                        color: Color(0xFFC8956D),
+                        size: 14,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        cafe.rating.toString(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          cafe.openHours,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================
+// 2. CARD KAFE UNTUK LIST VERTIKAL
+// ============================================
+class CafeCardVertical extends StatelessWidget {
+  final Cafe cafe;
+  final VoidCallback onTap;
+
+  const CafeCardVertical({super.key, required this.cafe, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1A1A1A),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: CafeImage(source: cafe.imageUrl, width: 80, height: 80),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    cafe.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.star,
+                        color: Color(0xFFC8956D),
+                        size: 14,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        cafe.rating.toString(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '(${cafe.reviewCount})',
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.access_time,
+                        color: Colors.grey,
+                        size: 12,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          cafe.openHours,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on,
+                        color: Colors.grey,
+                        size: 12,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          cafe.address,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.grey),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\widgets\cafe_image.dart =====
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:material_ui/material_ui.dart';
+
+/// Widget reusable untuk menampilkan gambar cafe.
+///
+/// Otomatis mendeteksi:
+/// - **Asset lokal**: kalau `source` dimulai dengan `assets/`
+/// - **Network**: kalau `source` dimulai dengan `http://` atau `https://`
+///
+/// Fitur:
+/// - Built-in loading indicator
+/// - Built-in error fallback (icon cafe)
+/// - Support `borderRadius`
+/// - Web: Image.network lewat elemen <img> (tanpa masalah CORS)
+/// - Android/iOS/desktop: CachedNetworkImage (cache di disk)
+class CafeImage extends StatelessWidget {
+  final String source;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final BorderRadius? borderRadius;
+  final Color? backgroundColor;
+  final IconData fallbackIcon;
+
+  const CafeImage({
+    super.key,
+    required this.source,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    this.borderRadius,
+    this.backgroundColor,
+    this.fallbackIcon = Icons.local_cafe,
+  });
+
+  static const Color _primaryColor = Color(0xFFC8956D);
+  static const Color _fallbackBg = Color(0xFF1A1A1A);
+
+  bool get _isAsset => source.startsWith('assets/');
+
+  bool get _isNetwork =>
+      source.startsWith('http://') || source.startsWith('https://');
+
+  @override
+  Widget build(BuildContext context) {
+    Widget image = _buildImage();
+
+    // Wrap dengan borderRadius kalau dikasih
+    if (borderRadius != null) {
+      image = ClipRRect(borderRadius: borderRadius!, child: image);
+    }
+
+    // Wrap dengan SizedBox kalau width/height dikasih
+    if (width != null || height != null) {
+      image = SizedBox(width: width, height: height, child: image);
+    }
+
+    return image;
+  }
+
+  Widget _buildImage() {
+    if (_isAsset) {
+      return Image.asset(
+        source,
+        fit: fit,
+        errorBuilder: (context, error, stackTrace) => _buildFallback(),
+      );
+    }
+
+    if (_isNetwork) {
+      // WEB: pakai Image.network + elemen <img> HTML supaya tidak diblokir CORS
+      // (browser sudah punya cache sendiri, jadi cached_network_image tidak perlu).
+      if (kIsWeb) {
+        return Image.network(
+          source,
+          fit: fit,
+          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+          loadingBuilder: (context, child, progress) {
+            if (progress == null) return child;
+            return _buildLoading();
+          },
+          errorBuilder: (context, error, stackTrace) => _buildFallback(),
+        );
+      }
+
+      // ANDROID / iOS / DESKTOP: pakai cache di disk.
+      return CachedNetworkImage(
+        imageUrl: source,
+        fit: fit,
+        placeholder: (context, url) => _buildLoading(),
+        errorWidget: (context, url, error) => _buildFallback(),
+      );
+    }
+
+    // Kalau bukan asset & bukan network â†’ langsung fallback
+    return _buildFallback();
+  }
+
+  Widget _buildLoading() {
+    return Container(
+      width: width,
+      height: height,
+      color: backgroundColor ?? _fallbackBg,
+      alignment: Alignment.center,
+      child: const SizedBox(
+        width: 20,
+        height: 20,
+        child: CircularProgressIndicator(color: _primaryColor, strokeWidth: 2),
+      ),
+    );
+  }
+
+  Widget _buildFallback() {
+    return Container(
+      width: width,
+      height: height,
+      color: backgroundColor ?? _fallbackBg,
+      alignment: Alignment.center,
+      child: Icon(fallbackIcon, color: _primaryColor, size: _fallbackIconSize),
+    );
+  }
+
+  double get _fallbackIconSize {
+    if (width != null && width! < 100) return 24;
+    if (width != null && width! < 200) return 36;
+    return 60;
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\widgets\cafe_reviews_section.dart =====
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/cafe.dart';
+
+/// Menyimpan / menghapus ulasan sekaligus memperbarui agregat di dokumen kafe
+/// (rating, reviewCount, ratingTotal) dalam SATU transaksi.
+///
+/// [newRating] == null berarti hapus ulasan.
+Future<void> _applyReview({
+  required DocumentReference<Map<String, dynamic>> cafeRef,
+  required DocumentReference<Map<String, dynamic>> reviewRef,
+  int? newRating,
+  Map<String, dynamic>? reviewData,
+}) {
+  return FirebaseFirestore.instance.runTransaction((tx) async {
+    // Semua pembacaan harus dilakukan sebelum penulisan.
+    final cafeSnap = await tx.get(cafeRef);
+    final reviewSnap = await tx.get(reviewRef);
+
+    final int? oldRating =
+        reviewSnap.exists ? (reviewSnap.data()?['rating'] as num?)?.toInt() : null;
+
+    if (newRating == null) {
+      if (!reviewSnap.exists) return;
+      tx.delete(reviewRef);
+    } else {
+      tx.set(reviewRef, reviewData!);
+    }
+
+    // Dokumen kafe belum ada (mis. data dummy) -> lewati agregat.
+    if (!cafeSnap.exists) return;
+
+    final data = cafeSnap.data()!;
+    int count = (data['reviewCount'] as num?)?.toInt() ?? 0;
+    final double oldAvg = (data['rating'] as num?)?.toDouble() ?? 0.0;
+
+    // Jika ratingTotal belum ada, turunkan dari data lama (rating x jumlah).
+    double total = (data['ratingTotal'] as num?)?.toDouble() ?? (oldAvg * count);
+
+    if (oldRating != null) {
+      total -= oldRating;
+      count -= 1;
+    }
+    if (newRating != null) {
+      total += newRating;
+      count += 1;
+    }
+
+    if (count <= 0) {
+      count = 0;
+      total = 0;
+    }
+
+    final double avg = count == 0 ? 0.0 : total / count;
+
+    tx.update(cafeRef, {
+      'ratingTotal': total,
+      'reviewCount': count,
+      'rating': double.parse(avg.toStringAsFixed(1)),
+    });
+  });
+}
+
+/// Bagian "Ulasan" untuk halaman detail cafe.
+///
+/// Data disimpan di Firestore: cafes/{idCafe}/reviews/{uidUser}
+/// Satu user = satu ulasan (menulis lagi akan memperbarui ulasan lamanya).
+/// Field: userId, userName, rating (1-5), comment, createdAt.
+class CafeReviewsSection extends StatefulWidget {
+  final Cafe cafe;
+
+  const CafeReviewsSection({super.key, required this.cafe});
+
+  @override
+  State<CafeReviewsSection> createState() => _CafeReviewsSectionState();
+}
+
+class _CafeReviewsSectionState extends State<CafeReviewsSection> {
+  static const Color _primary = Color(0xFFC8956D);
+  static const Color _card = Color(0xFF181818);
+  static const int _previewCount = 5;
+
+  bool _showAll = false;
+
+  DocumentReference<Map<String, dynamic>> get _cafeRef {
+    final cafe = widget.cafe;
+    final docId = (cafe.id != null && cafe.id!.isNotEmpty)
+        ? cafe.id!
+        : Uri.encodeComponent(cafe.name);
+
+    return FirebaseFirestore.instance.collection('cafes').doc(docId);
+  }
+
+  CollectionReference<Map<String, dynamic>> get _reviews =>
+      _cafeRef.collection('reviews');
+
+  String get _myUid => FirebaseAuth.instance.currentUser?.uid ?? '';
+
+  String _formatDate(dynamic value) {
+    if (value is! Timestamp) return '';
+    final d = value.toDate();
+    return '${d.day}/${d.month}/${d.year}';
+  }
+
+  Future<void> _openWriteSheet(Map<String, dynamic>? existing) async {
+    if (FirebaseAuth.instance.currentUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Silakan login untuk menulis ulasan.')),
+      );
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1A1A1A),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _ReviewForm(
+        cafeName: widget.cafe.name,
+        cafeRef: _cafeRef,
+        reviews: _reviews,
+        existing: existing,
+      ),
+    );
+  }
+
+  Future<void> _deleteMine() async {
+    try {
+      await _applyReview(
+        cafeRef: _cafeRef,
+        reviewRef: _reviews.doc(_myUid),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal menghapus ulasan.')),
+      );
+    }
+  }
+
+  Widget _stars(num rating, {double size = 14}) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(5, (i) {
+        return Icon(
+          i < rating.round() ? Icons.star : Icons.star_border,
+          color: const Color(0xFFFFC107),
+          size: size,
+        );
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+      child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _reviews
+            .orderBy('createdAt', descending: true)
+            .limit(50)
+            .snapshots(),
+        builder: (context, snapshot) {
+          final docs = snapshot.data?.docs ?? [];
+          final data = docs.map((d) => d.data()).toList();
+
+          double average = 0;
+          if (data.isNotEmpty) {
+            final total = data.fold<double>(
+              0,
+              (acc, r) => acc + ((r['rating'] as num?) ?? 0).toDouble(),
+            );
+            average = total / data.length;
+          }
+
+          Map<String, dynamic>? mine;
+          for (final r in data) {
+            if (r['userId'] == _myUid && _myUid.isNotEmpty) mine = r;
+          }
+
+          final visible = _showAll ? data : data.take(_previewCount).toList();
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Divider(color: Color(0xFF252525), height: 32),
+              Row(
+                children: [
+                  const Text(
+                    'Ulasan',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  if (data.isNotEmpty) ...[
+                    const Icon(Icons.star, color: Color(0xFFFFC107), size: 18),
+                    const SizedBox(width: 4),
+                    Text(
+                      average.toStringAsFixed(1),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '  Â·  ${data.length} ulasan',
+                      style: const TextStyle(color: Colors.grey, fontSize: 12),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (snapshot.hasError)
+                const Text(
+                  'Ulasan belum bisa dimuat. Periksa koneksi atau aturan Firestore.',
+                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                )
+              else if (snapshot.connectionState == ConnectionState.waiting &&
+                  data.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(
+                    child: CircularProgressIndicator(color: _primary),
+                  ),
+                )
+              else if (data.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Belum ada ulasan. Jadilah yang pertama!',
+                    style: TextStyle(color: Colors.grey),
+                  ),
+                )
+              else
+                ...visible.map((r) {
+                  final isMine = _myUid.isNotEmpty && r['userId'] == _myUid;
+                  final comment = (r['comment'] ?? '').toString();
+
+                  return Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: _card,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isMine ? _primary : const Color(0xFF252525),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                isMine
+                                    ? '${r['userName'] ?? 'Pengguna'} (kamu)'
+                                    : (r['userName'] ?? 'Pengguna').toString(),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              _formatDate(r['createdAt']),
+                              style: const TextStyle(
+                                color: Colors.grey,
+                                fontSize: 11,
+                              ),
+                            ),
+                            if (isMine)
+                              GestureDetector(
+                                onTap: _deleteMine,
+                                child: const Padding(
+                                  padding: EdgeInsets.only(left: 8),
+                                  child: Icon(
+                                    Icons.delete_outline,
+                                    color: Colors.grey,
+                                    size: 18,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        _stars((r['rating'] as num?) ?? 0),
+                        if (comment.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            comment,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                }),
+              if (data.length > _previewCount)
+                TextButton(
+                  onPressed: () => setState(() => _showAll = !_showAll),
+                  child: Text(
+                    _showAll
+                        ? 'Sembunyikan'
+                        : 'Lihat ${data.length - _previewCount} ulasan lainnya',
+                    style: const TextStyle(color: _primary),
+                  ),
+                ),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => _openWriteSheet(mine),
+                  icon: const Icon(Icons.edit, size: 16),
+                  label: Text(mine == null ? 'Tulis Ulasan' : 'Ubah Ulasanku'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primary,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ============================================
+// FORM TULIS ULASAN (bottom sheet)
+// ============================================
+class _ReviewForm extends StatefulWidget {
+  final String cafeName;
+  final DocumentReference<Map<String, dynamic>> cafeRef;
+  final CollectionReference<Map<String, dynamic>> reviews;
+  final Map<String, dynamic>? existing;
+
+  const _ReviewForm({
+    required this.cafeName,
+    required this.cafeRef,
+    required this.reviews,
+    this.existing,
+  });
+
+  @override
+  State<_ReviewForm> createState() => _ReviewFormState();
+}
+
+class _ReviewFormState extends State<_ReviewForm> {
+  static const Color _primary = Color(0xFFC8956D);
+
+  late int _rating;
+  late final TextEditingController _comment;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _rating = ((widget.existing?['rating'] as num?) ?? 0).toInt();
+    _comment = TextEditingController(
+      text: (widget.existing?['comment'] ?? '').toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  Future<String> _userName(User user) async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      final name = (doc.data()?['name'] ?? '').toString().trim();
+      if (name.isNotEmpty) return name;
+    } catch (_) {}
+
+    final display = (user.displayName ?? '').trim();
+    if (display.isNotEmpty) return display;
+
+    final email = user.email ?? '';
+    return email.contains('@') ? email.split('@').first : 'Pengguna';
+  }
+
+  Future<void> _submit() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    if (_rating == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih bintang dulu ya.')),
+      );
+      return;
+    }
+
+    setState(() => _saving = true);
+
+    try {
+      final name = await _userName(user);
+
+      await _applyReview(
+        cafeRef: widget.cafeRef,
+        reviewRef: widget.reviews.doc(user.uid),
+        newRating: _rating,
+        reviewData: {
+          'userId': user.uid,
+          'userName': name,
+          'rating': _rating,
+          'comment': _comment.text.trim(),
+          'createdAt': FieldValue.serverTimestamp(),
+        },
+      );
+
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ulasan gagal disimpan. Periksa koneksi dan aturan Firestore.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        20 + MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Ulasan untuk ${widget.cafeName}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: List.generate(5, (i) {
+              return GestureDetector(
+                onTap: () => setState(() => _rating = i + 1),
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Icon(
+                    i < _rating ? Icons.star : Icons.star_border,
+                    color: const Color(0xFFFFC107),
+                    size: 36,
+                  ),
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _comment,
+            maxLines: 3,
+            maxLength: 300,
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+              hintText: 'Ceritakan pengalamanmu (opsional)',
+              hintStyle: const TextStyle(color: Colors.grey),
+              filled: true,
+              fillColor: const Color(0xFF121212),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _saving ? null : _submit,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primary,
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.black,
+                      ),
+                    )
+                  : const Text('Kirim Ulasan'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\widgets\category_row.dart =====
+
+import 'package:material_ui/material_ui.dart';
+
+class CategoryRow extends StatelessWidget {
+  final List<Map<String, dynamic>> categories;
+  final String selectedCategory;
+  final ValueChanged<String> onCategorySelected;
+
+  const CategoryRow({
+    super.key,
+    required this.categories,
+    required this.selectedCategory,
+    required this.onCategorySelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 44,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: categories.length,
+        itemBuilder: (context, index) {
+          final cat = categories[index];
+          final name = cat['name'] as String;
+          final isSelected = name == selectedCategory;
+
+          return GestureDetector(
+            onTap: () => onCategorySelected(name),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeInOut,
+              margin: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? const Color(0xFFC8956D)
+                    : const Color(0xFF1A1A1A),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: isSelected
+                      ? const Color(0xFFC8956D)
+                      : Colors.white.withValues(alpha: 0.08),
+                  width: 1,
+                ),
+              ),
+              child: Center(
+                child: Text(
+                  name,
+                  style: TextStyle(
+                    color: isSelected ? Colors.black : Colors.grey,
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\widgets\home_skeleton.dart =====
+
+import 'package:material_ui/material_ui.dart';
+import 'package:shimmer/shimmer.dart';
+
+/// Skeleton loading untuk HomePage (package: shimmer).
+/// Bentuknya meniru layout asli: header, promo, rating tertinggi,
+/// kategori, dan daftar cafe.
+class HomeSkeleton extends StatelessWidget {
+  const HomeSkeleton({super.key});
+
+  static const Color _base = Color(0xFF1E1E1E);
+  static const Color _highlight = Color(0xFF3A3A3A);
+
+  @override
+  Widget build(BuildContext context) {
+    return Shimmer.fromColors(
+      baseColor: _base,
+      highlightColor: _highlight,
+      period: const Duration(milliseconds: 1400),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _header(),
+            const SizedBox(height: 16),
+            _promo(),
+            const SizedBox(height: 24),
+            _sectionTitle(110),
+            const SizedBox(height: 12),
+            _horizontalCards(),
+            const SizedBox(height: 24),
+            _sectionTitle(80),
+            const SizedBox(height: 12),
+            _categories(),
+            const SizedBox(height: 24),
+            _sectionTitle(110),
+            const SizedBox(height: 12),
+            for (int i = 0; i < 4; i++) _verticalCard(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Kotak dasar. Warna harus solid; shimmer yang mewarnai.
+  Widget _box({
+    double? width,
+    double? height,
+    double radius = 8,
+    BoxShape shape = BoxShape.rectangle,
+  }) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: shape,
+        borderRadius: shape == BoxShape.circle
+            ? null
+            : BorderRadius.circular(radius),
+      ),
+    );
+  }
+
+  Widget _header() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              _box(width: 44, height: 44, shape: BoxShape.circle),
+              const SizedBox(width: 12),
+              Expanded(child: _box(height: 16, radius: 6)),
+              const SizedBox(width: 40),
+              _box(width: 40, height: 40, shape: BoxShape.circle),
+              const SizedBox(width: 6),
+              _box(width: 40, height: 40, shape: BoxShape.circle),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _box(height: 44, radius: 22),
+        ],
+      ),
+    );
+  }
+
+  Widget _promo() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        children: [
+          _box(height: 170, radius: 16),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _box(width: 22, height: 8, radius: 4),
+              const SizedBox(width: 6),
+              _box(width: 8, height: 8, radius: 4),
+              const SizedBox(width: 6),
+              _box(width: 8, height: 8, radius: 4),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(double width) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _box(width: width, height: 20, radius: 6),
+          _box(width: 60, height: 14, radius: 6),
+        ],
+      ),
+    );
+  }
+
+  Widget _horizontalCards() {
+    return SizedBox(
+      height: 200,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: 3,
+        itemBuilder: (_, _) => Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _box(width: 180, height: 110, radius: 14),
+              const SizedBox(height: 10),
+              _box(width: 140, height: 14, radius: 6),
+              const SizedBox(height: 8),
+              _box(width: 90, height: 12, radius: 6),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _categories() {
+    return SizedBox(
+      height: 44,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: 5,
+        itemBuilder: (_, _) => Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: _box(width: 84, height: 40, radius: 20),
+        ),
+      ),
+    );
+  }
+
+  Widget _verticalCard() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Row(
+        children: [
+          _box(width: 80, height: 80, radius: 10),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _box(height: 16, radius: 6),
+                const SizedBox(height: 10),
+                _box(width: 120, height: 12, radius: 6),
+                const SizedBox(height: 8),
+                _box(width: 80, height: 12, radius: 6),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\widgets\mascot_empty.dart =====
+
+import 'package:material_ui/material_ui.dart';
+
+// ============================================
+// MASKOT EMPTY STATE â€” statis, tanpa animasi
+// ============================================
+class MascotEmpty extends StatelessWidget {
+  final String imagePath;
+  final double width;
+
+  const MascotEmpty({super.key, required this.imagePath, this.width = 200});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Image.asset(
+        imagePath,
+        width: width,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) => Icon(
+          Icons.image_not_supported_outlined,
+          size: width * 0.5,
+          color: Colors.grey,
+        ),
+      ),
+    );
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\widgets\open_now_badge.dart =====
+
+import 'package:material_ui/material_ui.dart';
+
+/// Badge kecil "Buka" / "Tutup" yang dihitung dari teks jam buka cafe,
+/// contoh: "08.00 - 24.00", "10.00 - 23.00" atau "24 Jam".
+///
+/// Memakai waktu WIB (UTC+7) supaya hasilnya sama walau jam HP/laptop
+/// diatur ke zona waktu lain. Kalau format jam tidak dikenali, badge
+/// tidak ditampilkan sama sekali.
+class OpenNowBadge extends StatelessWidget {
+  final String openHours;
+
+  const OpenNowBadge({super.key, required this.openHours});
+
+  /// true = buka, false = tutup, null = format jam tidak dikenali.
+  static bool? isOpenNow(String openHours, {DateTime? now}) {
+    if (openHours.toLowerCase().contains('24 jam')) return true;
+
+    final matches =
+        RegExp(r'(\d{1,2})[.:](\d{2})').allMatches(openHours).toList();
+    if (matches.length < 2) return null;
+
+    final open = int.parse(matches[0].group(1)!) * 60 +
+        int.parse(matches[0].group(2)!);
+    var close = int.parse(matches[1].group(1)!) * 60 +
+        int.parse(matches[1].group(2)!);
+    if (close == 0) close = 24 * 60; // "24.00" = tengah malam
+
+    final wib = (now ?? DateTime.now())
+        .toUtc()
+        .add(const Duration(hours: 7));
+    final current = wib.hour * 60 + wib.minute;
+
+    if (close > open) return current >= open && current < close;
+    return current >= open || current < close; // jam tutup lewat tengah malam
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final open = isOpenNow(openHours);
+    if (open == null) return const SizedBox.shrink();
+
+    final color = open ? const Color(0xFF5EE08A) : const Color(0xFFFF7A7A);
+    final background =
+        open ? const Color(0xFF1F3D2A) : const Color(0xFF3D1F1F);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            open ? 'Buka' : 'Tutup',
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\widgets\order_status_stepper.dart =====
+
+import 'package:material_ui/material_ui.dart';
+
+/// Stepper progres pesanan: Dipesan -> Diproses -> Selesai.
+///
+/// Membaca teks `order.status` yang sudah ada:
+///  - "Menunggu Diambil"      -> langkah 1 (Dipesan)
+///  - "Diproses"              -> langkah 2
+///  - "Selesai" / "Diambil"   -> langkah 3
+///  - "Dibatalkan"            -> tampil pesan dibatalkan
+///
+/// Progres akan bergerak kalau field `status` pesanan di Firestore diubah.
+class OrderStatusStepper extends StatelessWidget {
+  final String status;
+
+  const OrderStatusStepper({super.key, required this.status});
+
+  static const Color _primary = Color(0xFFC8956D);
+  static const Color _inactive = Color(0xFF333333);
+  static const List<String> _labels = ['Dipesan', 'Diproses', 'Selesai'];
+
+  int get _step {
+    switch (status.toLowerCase().trim()) {
+      case 'diproses':
+        return 1;
+      case 'selesai':
+      case 'diambil':
+        return 2;
+      default:
+        return 0;
+    }
+  }
+
+  bool get _cancelled => status.toLowerCase().trim() == 'dibatalkan';
+
+  @override
+  Widget build(BuildContext context) {
+    if (_cancelled) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF3D1F1F),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.cancel, color: Color(0xFFFF7A7A), size: 18),
+            SizedBox(width: 8),
+            Text(
+              'Pesanan dibatalkan',
+              style: TextStyle(
+                color: Color(0xFFFF7A7A),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final step = _step;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: List.generate(_labels.length, (i) {
+        final done = i < step;
+        final current = i == step;
+        final reached = i <= step;
+
+        return Expanded(
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 3,
+                      color: i == 0
+                          ? Colors.transparent
+                          : (reached ? _primary : _inactive),
+                    ),
+                  ),
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: reached ? _primary : _inactive,
+                      shape: BoxShape.circle,
+                      border: current
+                          ? Border.all(
+                              color: _primary.withValues(alpha: 0.35),
+                              width: 4,
+                            )
+                          : null,
+                    ),
+                    child: done
+                        ? const Icon(Icons.check, size: 13, color: Colors.black)
+                        : null,
+                  ),
+                  Expanded(
+                    child: Container(
+                      height: 3,
+                      color: i == _labels.length - 1
+                          ? Colors.transparent
+                          : (i < step ? _primary : _inactive),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _labels[i],
+                style: TextStyle(
+                  color: reached ? Colors.white : Colors.grey,
+                  fontSize: 11,
+                  fontWeight: current ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        );
+      }),
+    );
+  }
+}
+
+===== FILE: F:\AndroidDev\Projects\Ngopiyuk\lib\widgets\promo_carousel.dart =====
+
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:smooth_page_indicator/smooth_page_indicator.dart';
+
+import '../models/cafe.dart';
+import '../providers/cart_provider.dart';
+import '../pages/cart_page.dart';
+import 'cafe_image.dart';
+
+class PromoCarousel extends StatefulWidget {
+  final List<Promo> promos;
+  const PromoCarousel({super.key, required this.promos});
+
+  @override
+  State<PromoCarousel> createState() => _PromoCarouselState();
+}
+
+class _PromoCarouselState extends State<PromoCarousel> {
+  final PageController _controller = PageController(viewportFraction: 0.92);
+  int _currentPage = 0;
+  Timer? _autoSlideTimer;
+
+  static const Color primaryColor = Color(0xFFC8956D);
+
+  @override
+  void initState() {
+    super.initState();
+    _startAutoSlide();
+  }
+
+  void _startAutoSlide() {
+    _autoSlideTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!mounted) return;
+      final next = (_currentPage + 1) % widget.promos.length;
+      _controller.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoSlideTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  // ============================================
+  // TAP PROMO â†’ ADD TO CART + BUKA CART PAGE
+  // ============================================
+  void _onPromoTap(Promo promo) {
+    final cart = context.read<CartProvider>();
+
+    // Buat MenuItem dari promo
+    final item = MenuItem(
+      name: promo.title,
+      price: promo.price,
+      imageUrl: promo.imageUrl,
+      category: 'Promo',
+    );
+
+    // Tambah ke cart
+    cart.addItem(item, promo.cafeName);
+
+    // Snackbar
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Colors.black, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Promo "${promo.title}" ditambahkan ke keranjang',
+                style: const TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: primaryColor,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+
+    // Buka halaman cart
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CartPage()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.promos.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 170,
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: widget.promos.length,
+            onPageChanged: (i) => setState(() => _currentPage = i),
+            itemBuilder: (context, index) {
+              final promo = widget.promos[index];
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: _PromoCard(
+                  promo: promo,
+                  onTap: () => _onPromoTap(promo),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        // ===== PAGE INDICATOR (Smooth Morphing Pill) =====
+        SmoothPageIndicator(
+          controller: _controller,
+          count: widget.promos.length,
+          onDotClicked: (index) {
+            _controller.animateToPage(
+              index,
+              duration: const Duration(milliseconds: 400),
+              curve: Curves.easeInOut,
+            );
+          },
+          effect: ExpandingDotsEffect(
+            dotHeight: 8,
+            dotWidth: 8,
+            expansionFactor: 2.5,
+            spacing: 6,
+            activeDotColor: primaryColor,
+            dotColor: Colors.white.withValues(alpha: 0.3),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ============================================
+// PROMO CARD (dengan onTap)
+// ============================================
+class _PromoCard extends StatelessWidget {
+  final Promo promo;
+  final VoidCallback onTap;
+
+  const _PromoCard({required this.promo, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // ===== GAMBAR =====
+            CafeImage(source: promo.imageUrl, fit: BoxFit.cover),
+
+            // ===== OVERLAY =====
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.1),
+                    Colors.black.withValues(alpha: 0.75),
+                  ],
+                ),
+              ),
+            ),
+
+            // ===== BADGE "PROMO" (kanan atas) =====
+            Positioned(
+              top: 12,
+              right: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFC8956D),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  'PROMO',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              ),
+            ),
+
+            // ===== TEKS PROMO =====
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFC8956D),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      promo.cafeName,
+                      style: const TextStyle(
+                        color: Colors.black,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    promo.title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    promo.subtitle,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      fontSize: 13,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

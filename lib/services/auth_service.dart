@@ -1,4 +1,4 @@
-
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -54,13 +54,15 @@ class AuthService {
     );
   }
 
-  // LOGIN DENGAN GOOGLE (FLUTTER WEB)
+  // LOGIN DENGAN GOOGLE (MENDUKUNG ANDROID & WEB)
   Future<UserCredential> signInWithGoogle() async {
     final GoogleAuthProvider googleProvider = GoogleAuthProvider();
-
     googleProvider.addScope('email');
 
-    final credential = await _auth.signInWithPopup(googleProvider);
+    // Web memakai signInWithPopup, Android/iOS memakai signInWithProvider
+    final credential = kIsWeb
+        ? await _auth.signInWithPopup(googleProvider)
+        : await _auth.signInWithProvider(googleProvider);
 
     final user = credential.user;
 
@@ -68,11 +70,9 @@ class AuthService {
       throw Exception('Login Google gagal. Silakan coba kembali.');
     }
 
-    // Periksa apakah profil pengguna sudah ada di Firestore.
     final userRef = _firestore.collection('users').doc(user.uid);
     final userDoc = await userRef.get();
 
-    // Buat profil hanya jika pengguna belum memiliki dokumen.
     if (!userDoc.exists) {
       await userRef.set({
         'uid': user.uid,
@@ -94,9 +94,6 @@ class AuthService {
     await _auth.signOut();
   }
 
-  // PENGGUNA YANG SEDANG LOGIN
   User? get currentUser => _auth.currentUser;
-
-  // MEMANTAU STATUS LOGIN
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 }

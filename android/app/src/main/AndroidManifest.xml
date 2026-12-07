@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- ===== IZIN APLIKASI ===== -->
-    <!-- Izin Internet (Wajib buat gambar Unsplash/Picsum) -->
+    <!-- Izin Internet (Wajib buat API & gambar Unsplash/Picsum) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Izin Kamera & Galeri (Buat Edit Profil) -->
@@ -12,22 +12,6 @@
 
     <!-- Izin Telepon -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
-
-    <!-- Queries untuk fitur Buka Maps, Telepon & Image Picker -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="https" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.DIAL" />
-            <data android:scheme="tel" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.PROCESS_TEXT"/>
-            <data android:mimeType="text/plain"/>
-        </intent>
-    </queries>
 
     <application
         android:label="NgopiYuk"
@@ -55,4 +39,20 @@
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
+
+    <!-- Queries untuk fitur Buka Maps, Telepon & Image Picker -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
 </manifest>

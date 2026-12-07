@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models/cafe.dart';
 import '../providers/cart_provider.dart';
 import '../widgets/cafe_image.dart';
+import '../widgets/cafe_reviews_section.dart';
 import '../services/spoonacular_service.dart';
 import 'cart_page.dart';
 import 'chat_page.dart';
@@ -96,6 +97,28 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
     );
   }
 
+  Future<void> _shareCafe(BuildContext buttonContext) async {
+    final cafe = widget.cafe;
+    final mapsLink =
+        'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent('${cafe.name}, ${cafe.address}')}';
+    final shareText =
+        'Yuk ngopi di ${cafe.name}! ☕\n\nLokasi: ${cafe.address}\nJam Buka: ${cafe.openHours}\nMaps: $mapsLink\n\nTemukan cafe terbaik di Madiun lewat aplikasi NgopiYuk!';
+
+    try {
+      final RenderBox? box = buttonContext.findRenderObject() as RenderBox?;
+      final Rect? shareOrigin =
+      box != null ? (box.localToGlobal(Offset.zero) & box.size) : null;
+
+      await Share.share(
+        shareText,
+        subject: 'NgopiYuk - ${cafe.name}',
+        sharePositionOrigin: shareOrigin,
+      );
+    } catch (e) {
+      _showError('Gagal membagikan info kafe: $e');
+    }
+  }
+
   Future<void> _openMaps() async {
     final cafe = widget.cafe;
     final query = '${cafe.name}, ${cafe.address}';
@@ -155,8 +178,8 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
     final cafe = widget.cafe;
     final categories = _availableCategories;
 
-    final String activeCategory = categories.isNotEmpty 
-        ? categories[_selectedTabIndex] 
+    final String activeCategory = categories.isNotEmpty
+        ? categories[_selectedTabIndex]
         : 'Minuman';
 
     return Scaffold(
@@ -174,16 +197,19 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                   color: Colors.black.withValues(alpha: 0.5),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.arrow_back,
-                    color: Colors.white, size: 20),
+                child: const Icon(
+                  Icons.arrow_back,
+                  color: Colors.white,
+                  size: 20,
+                ),
               ),
               onPressed: () => Navigator.pop(context),
             ),
             actions: [
               Builder(
-                builder: (BuildContext context) {
-                  final RenderBox? box = context.findRenderObject() as RenderBox?;
+                builder: (BuildContext btnContext) {
                   return IconButton(
+                    tooltip: 'Bagikan Kafe',
                     icon: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
@@ -196,13 +222,7 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                         size: 20,
                       ),
                     ),
-                    onPressed: () {
-                      Share.share(
-                        'Yuk ngopi di ${cafe.name}! ☕\n\nLokasi: ${cafe.address}\n\nTemukan cafe terbaik di Madiun lewat aplikasi NgopiYuk!',
-                        subject: 'NgopiYuk - ${cafe.name}',
-                        sharePositionOrigin: box!.localToGlobal(Offset.zero) & box.size,
-                      );
-                    },
+                    onPressed: () => _shareCafe(btnContext),
                   );
                 },
               ),
@@ -327,7 +347,9 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                       Text(
                         '(${cafe.reviewCount} review)',
                         style: const TextStyle(
-                            color: Colors.grey, fontSize: 12),
+                          color: Colors.grey,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ),
@@ -370,16 +392,20 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.location_on,
-                          color: primaryColor, size: 18),
+                      const Icon(
+                        Icons.location_on,
+                        color: primaryColor,
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           cafe.address,
                           style: const TextStyle(
-                              color: Colors.grey,
-                              fontSize: 13,
-                              height: 1.5),
+                            color: Colors.grey,
+                            fontSize: 13,
+                            height: 1.5,
+                          ),
                         ),
                       ),
                     ],
@@ -387,14 +413,15 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Icon(Icons.phone,
-                          color: primaryColor, size: 18),
+                      const Icon(Icons.phone, color: primaryColor, size: 18),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           cafe.phone,
                           style: const TextStyle(
-                              color: Colors.grey, fontSize: 13),
+                            color: Colors.grey,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
                     ],
@@ -445,7 +472,10 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                   child: Center(
                     child: Padding(
                       padding: EdgeInsets.all(20.0),
-                      child: Text('Gagal memuat menu: ${snapshot.error}', style: const TextStyle(color: Colors.white)),
+                      child: Text(
+                        'Gagal memuat menu: ${snapshot.error}',
+                        style: const TextStyle(color: Colors.white),
+                      ),
                     ),
                   ),
                 );
@@ -457,26 +487,31 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                   child: Center(
                     child: Padding(
                       padding: EdgeInsets.all(20.0),
-                      child: Text('Tidak ada menu ditemukan dari API.', style: TextStyle(color: Colors.white)),
+                      child: Text(
+                        'Tidak ada menu ditemukan dari API.',
+                        style: TextStyle(color: Colors.white),
+                      ),
                     ),
                   ),
                 );
               }
 
               return SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) {
+                        (context, index) {
                       final menu = menus[index];
-                      final int dynamicPrice = (18000 + ((menu['title']?.length ?? 5) * 1200) % 25000).toInt();
-                  
+                      final int dynamicPrice = (18000 +
+                          ((menu['title']?.length ?? 5) * 1200) % 25000)
+                          .toInt();
+
                       final menuItem = MenuItem(
                         name: menu['title'] ?? 'Menu Pilihan',
-                        price: dynamicPrice, 
+                        price: dynamicPrice,
                         imageUrl: menu['image'] ?? '',
                         category: activeCategory,
-                      );  
+                      );
                       return _menuCard(menuItem);
                     },
                     childCount: menus.length,
@@ -484,6 +519,11 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                 ),
               );
             },
+          ),
+
+          // ===== SECTION ULASAN & RATING =====
+          SliverToBoxAdapter(
+            child: CafeReviewsSection(cafe: cafe),
           ),
         ],
       ),
@@ -721,8 +761,10 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
         children: [
           Icon(icon, color: primaryColor, size: 16),
           const SizedBox(width: 6),
-          Text(text,
-              style: const TextStyle(color: Colors.white, fontSize: 12)),
+          Text(
+            text,
+            style: const TextStyle(color: Colors.white, fontSize: 12),
+          ),
         ],
       ),
     );
@@ -766,7 +808,7 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: CafeImage(
-                  source: item.imageUrl, // gambar dari Spoonacular API
+                  source: item.imageUrl,
                   width: 80,
                   height: 80,
                   fallbackIcon: _getCategoryIcon(item.category),
@@ -807,8 +849,11 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                           SnackBar(
                             content: Row(
                               children: [
-                                const Icon(Icons.check_circle,
-                                    color: Colors.black, size: 20),
+                                const Icon(
+                                  Icons.check_circle,
+                                  color: Colors.black,
+                                  size: 20,
+                                ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
@@ -849,11 +894,14 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
                             ),
                           ],
                         ),
-                        child: Row(
+                        child: const Row(
                           mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            Icon(Icons.shopping_cart,
-                                color: Colors.white, size: 14),
+                          children: [
+                            Icon(
+                              Icons.shopping_cart,
+                              color: Colors.white,
+                              size: 14,
+                            ),
                             SizedBox(width: 6),
                             Text(
                               'Buy Now',
@@ -903,7 +951,10 @@ class _TabPillsHeader extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(
-      BuildContext context, double shrinkOffset, bool overlapsContent) {
+      BuildContext context,
+      double shrinkOffset,
+      bool overlapsContent,
+      ) {
     return Container(
       height: 58,
       color: bgColor,
