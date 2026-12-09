@@ -69,11 +69,11 @@ Kamu bisa mengunduh file APK versi Android terbaru melalui tombol di bawah ini:
 
 <div align="center">
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20Android-C8956D?style=for-the-badge&logo=android&logoColor=white)](LINK_GDRIVE_APK_DISINI)
+[![Download APK](https://drive.google.com/drive/folders/1x4vuiqVwISjykmQ3FUuiz12T2oE8yBi9?usp=drive_link)](LINK_GDRIVE_APK_DISINI)
 
 </div>
 
-> 💡 *Ganti `LINK_GDRIVE_APK_DISINI` dengan link Google Drive tempat kamu menyimpan file `app-release.apk`.*
+
 
 ---
 
