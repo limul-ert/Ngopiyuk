@@ -1,17 +1,16 @@
 <div align="center">
 
 # ☕ NgopiYuk
-
-### Aplikasi Discovery Cafe Madiun
+### Aplikasi Discovery & Pemesanan Cafe Madiun
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.13+-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.13+-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
-[![Firebase](https://img.shields.io/badge/Firebase-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
-[![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://vercel.com)
+[![Firebase](https://img.shields.io/badge/Firebase-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://ngopiyuk.web.app)
+[![Dio](https://img.shields.io/badge/Dio-HTTP_Client-009688?style=for-the-badge)](https://pub.dev/packages/dio)
 
-**Temukan cafe terbaik di Madiun — dari yang asri, estetik, murah, sampai yang buka 24 jam!**
+**Temukan cafe terbaik di Madiun — dari yang bernuansa alam, estetik, ramah kantong, hingga yang buka 24 jam.**
 
-[🌐 Live Web Demo](https://ngopiyukk.vercel.app) · [📱 Download APK](#-download-apk) · [🐛 Report Bug](https://github.com/limul-ert/Ngopiyuk/issues)
+[🌐 Live Web App](https://ngopiyuk.web.app) • [📱 Download APK](https://github.com/limul-ert/Ngopiyuk/releases) • [📄 Laporan Final UAS](./LAPORAN%20UAS%20PBP/laporan%20pbp%20UAS%20NgopiYuk(Kelompok%201).pdf) • [🐛 Report Bug](https://github.com/limul-ert/Ngopiyuk/issues)
 
 </div>
 
@@ -19,88 +18,84 @@
 
 ## 📖 Tentang Aplikasi
 
-**NgopiYuk** adalah aplikasi *discovery cafe* berbasis **Flutter** yang dirancang untuk membantu pengguna menemukan cafe-cafe terbaik di kota Madiun. 
+**NgopiYuk** adalah aplikasi *mobile* dan *web* lintas platform berbasis **Flutter** yang memudahkan masyarakat maupun wisatawan menemukan rekomendasi cafe terbaik di Kota Madiun secara terpusat.
 
-Awalnya dibangun untuk **Tugas UTS**, pada tahap **UAS / PBP Challenge** aplikasi ini di-upgrade secara masif. Data statis (*dummy*) diganti dengan integrasi **API Eksternal** (Spoonacular & OpenStreet), database **Firebase Firestore**, serta implementasi **Flutter Dio** dan **6 Package Flutter Gems** untuk performa dan UI/UX tingkat lanjut.
+Proyek ini dikembangkan secara bertahap untuk mata kuliah **Pemrograman Berbasis Platform (PBP)** — Program Studi Teknik Informatika, Universitas Negeri Surabaya:
+* **Tahap UTS:** Perancangan arsitektur aplikasi 7 halaman utama, autentikasi lokal, validasi formulir, filter kategori, pencarian *real-time*, dan penyimpanan sesi menggunakan `SharedPreferences`.
+* **Tahap UAS (PBP Challenge):** Migrasi ke data dinamis berbasis **Spoonacular API**, **OpenStreet API**, dan **Firebase Cloud Firestore**, migrasi HTTP client ke **Dio**, implementasi **6 Package Flutter Gems**, sistem ulasan & rating kafe, tombol bagikan (`share_plus`), serta publikasi produksi ke **Firebase Hosting** dan **GitHub Releases**.
 
 ---
 
-## 📑 Laporan Tugas (UTS & UAS)
+## 🌐 Akses Aplikasi (Live Demo & APK)
 
-Laporan tugas Pemrograman Berbasis Platform dapat diakses melalui tautan di bawah ini:
+Aplikasi **NgopiYuk** dapat diakses langsung melalui browser maupun diinstal pada perangkat Android melalui tautan berikut:
 
-| Tahap | Keterangan | Link Laporan |
+| Platform | Tautan Akses | Keterangan |
 | :--- | :--- | :--- |
-| **UTS** | Aplikasi dasar dengan data *dummy* & SharedPreferences | [📄 Lihat Laporan UTS](LINK_GDRIVE_UTS_DISINI) |
-| **UAS / PBP Challenge** | Integrasi API, Firebase, Dio, & Flutter Gems | [📄 Lihat Laporan UAS](LINK_GDRIVE_UAS_DISINI) |
+| **Web App** | [https://ngopiyuk.web.app](https://ngopiyuk.web.app) | *Production build* di-hosting menggunakan Firebase Hosting |
+| **Android APK (GitHub)** | [GitHub Releases](https://github.com/limul-ert/Ngopiyuk/releases) | File instalasi `app-release.apk` resmi versi rilis |
+| **Android APK (Drive)** | [Google Drive](https://drive.google.com/drive/folders/1x4vuiqVwISjykmQ3FUuiz12T2oE8yBi9?usp=drive_link) | Tautan cadangan unduhan APK |
 
-> 💡 *Ganti `LINK_GDRIVE_UTS_DISINI` dan `LINK_GDRIVE_UAS_DISINI` dengan link Google Drive / PDF laporan kamu.*
+---
+
+## 📑 Dokumentasi & Laporan Tugas
+
+Seluruh dokumentasi perancangan, analisis arsitektur, kode sumber inti, dan pengujian aplikasi dapat dibaca melalui dokumen laporan berikut:
+
+| Dokumen | Cakupan Pembahasan | Akses File |
+| :--- | :--- | :--- |
+| **Laporan Final UAS (Gabungan UTS & UAS)** | Fondasi 7 halaman utama, pengolahan `String`, integrasi Spoonacular & OpenStreet API, Flutter Dio, 6 Flutter Gems, database `SharedPreferences`, fitur ulasan & berbagi (`share_plus`) | [📄 Buka PDF di Repository](./LAPORAN%20UAS%20PBP/laporan%20pbp%20UAS%20NgopiYuk(Kelompok%201).pdf) |
 
 ---
 
 ## ✨ Fitur Utama
 
-### 🚀 Core Features (UAS Upgrade)
-- **Data Real-time (Firestore)**: Data cafe dan promo diambil langsung dari database Cloud Firebase.
-- **Menu Dinamis (Spoonacular API)**: Daftar menu yang bervariasi setiap kali dibuka, diambil dari API eksternal.
-- **Lokasi Akurat (OpenStreet API)**: Menampilkan cafe terdekat berdasarkan koordinat pengguna.
-- **Fitur Auto-Update (OTA)**: Aplikasi dapat mendeteksi versi terbaru secara mandiri melalui GitHub API.
-- **Fitur Share**: Bagikan info cafe ke WhatsApp atau Telegram melalui *Bottom Sheet*.
+### 🚀 Integrasi Data & Layanan Eksternal
+* **Menu Dinamis (Spoonacular API):** Mengambil daftar variasi menu kopi dan makanan secara dinamis menggunakan `Dio` dengan sistem *in-memory caching* per kategori untuk menghemat kuota request harian.
+* **Data Lokasi & Navigasi (OpenStreet & Google Maps):** Menampilkan detail alamat, jam operasional, rentang harga, serta integrasi langsung ke aplikasi peta eksternal (`url_launcher`).
+* **Database & State Management:** Menggunakan **Firebase Cloud Firestore** untuk sinkronisasi data *real-time*, `Provider` untuk manajemen keranjang belanja dan pesanan, serta `SharedPreferences` untuk sesi pengguna, daftar favorit, dan penyimpanan ulasan lokal.
+* **Berbagi Info Kafe (`share_plus`):** Membagikan rekomendasi kafe lengkap beserta tautan Google Maps langsung ke WhatsApp, Telegram, atau media sosial lainnya.
+* **Auto-Update (OTA):** Pengecekan pembaruan versi rilis aplikasi secara otomatis melalui GitHub Releases API.
 
-### 🎨 UI/UX (Implementasi Flutter Gems)
-- **Google Fonts (Poppins)**: Tipografi modern di seluruh aplikasi.
-- **Smooth Page Indicator**: Animasi titik *carousel* promo yang memanjang dan halus.
-- **Cached Network Image**: Memuat gambar cafe dan menu secara instan dari *cache*.
-- **Shimmer Loading**: Animasi *skeleton* abu-abu berkilau sebelum data muncul.
-- **Flutter Animate**: Efek *fade-in* dan *slide-up* saat halaman dibuka.
-- **Flutter Slidable**: Fitur geser ke kiri (*swipe-to-delete*) pada item keranjang belanja.
+### 🎨 Antarmuka & Pengalaman Pengguna (6 Flutter Gems)
+* **`google_fonts` (Poppins):** Tipografi modern dan konsisten di seluruh komponen antarmuka.
+* **`smooth_page_indicator`:** Animasi indikator *expanding dots* yang halus pada *carousel* promo beranda.
+* **`cached_network_image`:** Penyimpanan gambar kafe dan menu ke dalam *cache* perangkat agar pemuatan ulang berjalan instan.
+* **`shimmer`:** Kerangka *skeleton loading* berkilau selama proses pengambilan data dari server berlangsung.
+* **`flutter_animate`:** Transisi *fade-in* dan *slide-up* yang responsif saat elemen halaman dimuat.
+* **`flutter_slidable`:** Interaksi *swipe-to-delete* yang praktis untuk menghapus item di halaman keranjang.
 
-### 🛒 Transaksi & Interaksi
-- **Keranjang & Checkout**: Pemesanan lengkap dengan pilihan *Pickup Time* (waktu ambil).
-- **Riwayat Pesanan**: Struk digital pesanan yang tersimpan di perangkat.
-- **Chat Reservasi**: Fitur *chat* interaktif dengan bot *auto-reply*.
-- **Profil & Auth**: Login, edit profil, dan upload foto via kamera/galeri.
-
----
-
-## 📱 Download APK
-
-Kamu bisa mengunduh file APK versi Android terbaru melalui tombol di bawah ini:
-
-<div align="center">
-
-[![Download APK](https://drive.google.com/drive/folders/1x4vuiqVwISjykmQ3FUuiz12T2oE8yBi9?usp=drive_link)](LINK_GDRIVE_APK_DISINI)
-
-</div>
-
-
+### 🛒 Fitur Interaktif Pengguna
+* **Pencarian & Filter Cepat:** Penyaringan kafe berdasarkan kategori (*All*, *Alam*, *Estetik*, *Murah*, *24 Jam*), pengurutan *Rating Tertinggi*, dan pencarian instan berdasarkan nama atau alamat.
+* **Keranjang, Checkout & Riwayat:** Simulasi pemesanan menu dengan pemilihan waktu pengambilan (*Pickup Time*) serta struk riwayat pesanan digital.
+* **Ulasan & Rating Kafe:** Pengguna dapat memberikan penilaian bintang dan menulis ulasan langsung pada halaman detail kafe.
+* **Manajemen Akun:** Registrasi, login dengan validasi formulir, kustomisasi avatar, dan pengubahan nama profil.
 
 ---
 
 ## 🛠️ Tech Stack
 
 | Kategori | Teknologi |
-|----------|-----------|
-| **Framework** | Flutter 3.13+ |
+| :--- | :--- |
+| **Framework & Bahasa** | Flutter 3.13+ & Dart 3.13+ |
 | **State Management** | Provider |
-| **Database** | Firebase Cloud Firestore |
-| **HTTP Client** | Dio (Pengganti http) |
-| **API Eksternal** | Spoonacular API & OpenStreet API |
-| **Local Storage** | SharedPreferences |
-| **Deployment** | Vercel (Web) & GitHub Releases (OTA) |
+| **Database & Storage** | Firebase Cloud Firestore & SharedPreferences |
+| **Networking** | Dio (`BaseOptions`, Timeout & `DioException`) |
+| **External APIs** | Spoonacular API & OpenStreet API |
+| **UI & Utilities** | Google Fonts, Shimmer, Flutter Animate, Flutter Slidable, Smooth Page Indicator, Cached Network Image, Share Plus, URL Launcher |
+| **Deployment** | Firebase Hosting (`ngopiyuk.web.app`) & GitHub Releases (APK) |
 
 ---
 
-## 🚀 Cara Menjalankan Project (Local)
+## 📂 Struktur Direktori
 
-### Prasyarat
-- Flutter SDK (versi 3.13+)
-- Firebase Project (`google-services.json` untuk Android, `firebase_options.dart` untuk Web)
-- API Key Spoonacular
-
-### Langkah Instalasi
-
-1. **Clone repository ini**
-   ```bash
-   git clone https://github.com/limul-ert/Ngopiyuk.git
-   cd Ngopiyuk
+```text
+lib/
+├── config/          # Konfigurasi environment & API (--dart-define)
+├── data/            # Data dasar kafe & promo
+├── models/          # Model data (Cafe, MenuItem, Promo, Order)
+├── pages/           # Halaman utama (Login, Register, Home, Detail, Search, Favorites, Cart, Profile)
+├── providers/       # State management keranjang & riwayat transaksi
+├── services/        # Layanan HTTP client Dio (SpoonacularService) & Auth
+├── widgets/         # Komponen UI reusable (PromoCarousel, CafeImage, HomeSkeleton, CafeReviewsSection)
+└── main.dart        # Entry point aplikasi & konfigurasi tema Material Design 3
