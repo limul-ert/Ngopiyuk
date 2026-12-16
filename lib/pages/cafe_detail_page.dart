@@ -116,7 +116,7 @@ class _CafeDetailPageState extends State<CafeDetailPage> {
       );
     } catch (e) {
       _showError('Gagal membagikan info kafe: $e');
-    }
+   git status }
   }
 
   Future<void> _openMaps() async {
